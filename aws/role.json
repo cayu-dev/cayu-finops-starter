@@ -1,0 +1,150 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "A read-only role for the FinOps agent.",
+  "Parameters": {
+    "TrustedArn": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Who may use the role, as an ARN. Empty creates a user for it, which can do nothing but use this role."
+    },
+    "ExternalId": {
+      "Type": "String",
+      "MinLength": 8,
+      "NoEcho": true,
+      "Description": "A long random text of your own. The agent sends it as FINOPS_EXTERNAL_ID."
+    }
+  },
+  "Conditions": {
+    "CreateUser": {
+      "Fn::Equals": [
+        {
+          "Ref": "TrustedArn"
+        },
+        ""
+      ]
+    }
+  },
+  "Resources": {
+    "User": {
+      "Type": "AWS::IAM::User",
+      "Condition": "CreateUser"
+    },
+    "UserMayUseTheRole": {
+      "Type": "AWS::IAM::UserPolicy",
+      "Condition": "CreateUser",
+      "Properties": {
+        "UserName": {
+          "Ref": "User"
+        },
+        "PolicyName": "use-the-finops-role",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Role",
+                  "Arn"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::If": [
+                    "CreateUser",
+                    {
+                      "Fn::GetAtt": [
+                        "User",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Ref": "TrustedArn"
+                    }
+                  ]
+                }
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "sts:ExternalId": {
+                    "Ref": "ExternalId"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "read-costs",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "ReadCostsAndResources",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ce:GetCostAndUsage",
+                    "ce:GetDimensionValues",
+                    "ce:GetSavingsPlansPurchaseRecommendation",
+                    "cloudtrail:LookupEvents",
+                    "cloudwatch:GetMetricData",
+                    "cloudwatch:GetMetricStatistics",
+                    "cloudwatch:ListMetrics",
+                    "compute-optimizer:GetEC2InstanceRecommendations",
+                    "compute-optimizer:GetIdleRecommendations",
+                    "compute-optimizer:GetRDSDatabaseRecommendations",
+                    "ec2:DescribeAddresses",
+                    "ec2:DescribeImages",
+                    "ec2:DescribeInstances",
+                    "ec2:DescribeNatGateways",
+                    "ec2:DescribeSnapshots",
+                    "ec2:DescribeVolumes",
+                    "ec2:DescribeVpcEndpoints",
+                    "rds:DescribeDBClusters",
+                    "rds:DescribeDBInstances",
+                    "tag:GetResources"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "RoleArn": {
+      "Description": "Set as FINOPS_ROLE_ARN.",
+      "Value": {
+        "Fn::GetAtt": [
+          "Role",
+          "Arn"
+        ]
+      }
+    },
+    "UserName": {
+      "Condition": "CreateUser",
+      "Description": "Make an access key for this user.",
+      "Value": {
+        "Ref": "User"
+      }
+    }
+  }
+}

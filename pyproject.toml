@@ -1,0 +1,79 @@
+[project]
+name = "cayu-finops-starter"
+version = "0.1.0"
+description = "An agent that watches your AWS costs, explains what changed and suggests savings for you to approve."
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+    "cayu[aws,egress,otel,postgres,server]==0.32.0",
+    # Time zones for the schedule, on a machine or in an image that has none.
+    "tzdata",
+]
+
+# The test tools are in [dependency-groups].dev, which `uv sync` and `uv run`
+# install by default. This empty extra keeps `uv sync --extra dev` working for
+# tools that still run it.
+[project.optional-dependencies]
+dev = []
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.cayu]
+factory = "app:build_app"
+eval_target = "evals.agent:build_eval"
+
+[tool.cayu.improvement]
+objectives = "cayu-objectives.toml"
+eval_targets = ["evals.agent:build_eval"]
+evaluator_only_paths = ["evals/private"]
+
+# Cayu Cloud's evaluator decides each case of the eval with this scorer, in a
+# process of its own, and keeps evals/private out of the tree the agent runs in.
+[tool.cayu.improvement.host_scorers."evals.agent:build_eval"]
+entry_point = "evals.agent_scorer:build_scorer"
+withheld = ["evals/private/expected-output.json"]
+
+# The eval's sealed cases; every other case is a development case.
+[tool.cayu.improvement.held_out."evals.agent:build_eval"]
+split = "evals/private/held-out.toml"
+
+# `cayu worker finops` runs the daily check (operations/tasks.py).
+[tool.cayu.workers]
+finops = "operations.tasks:run_worker"
+
+# One check a day needs one process, not one per CPU.
+[tool.cayu.worker_processes]
+finops = 1
+
+# `cayu serve` requires CAYU_OPERATOR_USERNAME and CAYU_OPERATOR_PASSWORD
+# (HTTP Basic auth) and refuses to start without them. `cayu serve --dev` stays
+# open for trusted local development on a loopback host.
+[tool.cayu.serve]
+auth = "cayu.server.environment_auth:OPERATOR_BASIC_AUTH"
+routers = ["integrations.http:build_router"]
+ui = "web/static"
+
+# `cayu serve --identity-proxy` signs this person in, on this computer only. Approving needs someone
+# who is signed in, and `cayu serve --dev` has nobody.
+[tool.cayu.serve.identity_proxy]
+default = "you"
+people = [{ subject = "you", role = "admin" }]
+
+[tool.cayu.session_store]
+backend = "sqlite"
+path = "data/cayu.db"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.uv]
+cache-dir = ".cayu/uv-cache"
+
+[tool.cayu.scaffold]
+convention = 1
+preset = "agent"
+provider = "neutral"
+execution = "none"
+capabilities = ["approvals", "artifacts", "evals", "human-input", "observability", "recovery", "tasks", "web-app"]
+extensions = []
