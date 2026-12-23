@@ -36,13 +36,25 @@ def test_a_spent_budget_stops_the_model_and_asks_about_savings_later(github, mon
         provider = ScriptedModelProvider([reply], name="openai")
         app, _ = an_app(**stores, provider=provider)
         async with app:
-            return await run_daily(app, an_account())
+            return await run_daily(app, an_account()), len(provider.requests)
 
-    spent = asyncio.run(check("1"))
+    spent, _ = asyncio.run(check("1"))
     assert "Budget reached" in spent["explanation"]["problem"]
     assert {s["proposal"]["status"] for s in spent["savings"]} == {"not_asked"}
-    raised = asyncio.run(check("1000"))
+    still, calls = asyncio.run(check("1"))
+    assert "Budget reached" in still["explanation"]["problem"] and calls == 0
+    raised, _ = asyncio.run(check("1000"))
+    assert raised["explanation"] == {"text": "Spent.", "problem": None}
     assert {s["proposal"]["status"] for s in raised["savings"]} == {"pending_approval"}
+
+
+def test_with_a_budget_a_model_without_a_price_is_never_called(github, monkeypatch):
+    monkeypatch.setenv("CAYU_MODEL", "a-model-nobody-priced")
+    monkeypatch.setenv("FINOPS_MONTHLY_BUDGET_USD", "100")
+    provider = ScriptedModelProvider([], name="openai")
+    app, _ = an_app(provider=provider)
+    report = asyncio.run(closing(app, run_daily(app, an_account())))
+    assert report["explanation"]["text"] is None and report["explanation"]["problem"] and not provider.requests
 
 
 @pytest.mark.parametrize("amount", ["0", "-5", "lots", "NaN"])

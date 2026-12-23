@@ -23,7 +23,7 @@ account before you build on it.
 ## Google Cloud
 
 **1. The export.** Costs come from the standard usage cost export to BigQuery, table `gcp_billing_export_v1_BILLING_ACCOUNT_ID`. Switching it on takes Billing Account Costs Manager
-or Administrator. When a dataset in the EU or US multi-region is used for the first time, Google also fills in the current and the previous month. A dataset in a
+or Administrator on the billing account, and BigQuery User on the project that holds the dataset. When a dataset in the EU or US multi-region is used for the first time, Google also fills in the current and the previous month, which can take up to five days. A dataset in a
 single region fills only from then on ([setup](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-setup)). Two weeks are needed before anything can be compared.
 
 **2. Signing in.** Make a service account for the agent, and never use the person's own `gcloud` login: it may be allowed to change things. Give it only these:
@@ -45,8 +45,8 @@ simplest. Google advises against keys where something better exists, such as a s
 ```sql
 SELECT
   CAST(DATE(usage_start_time, 'America/Los_Angeles') AS STRING) AS day,
-  service.description AS service,
-  sku.description AS usage,
+  service.description AS service_name,
+  sku.description AS usage_name,
   CAST(SUM(CAST(cost AS NUMERIC)) + SUM(IFNULL((
     SELECT SUM(CAST(c.amount AS NUMERIC)) FROM UNNEST(credits) AS c WHERE IFNULL(c.type, '') != 'PROMOTION'
   ), 0)) AS STRING) AS amount,
@@ -54,8 +54,11 @@ SELECT
 FROM `PROJECT.DATASET.gcp_billing_export_v1_BILLING_ACCOUNT_ID`
 WHERE project.id = @project AND cost_type = 'regular'
   AND DATE(usage_start_time, 'America/Los_Angeles') BETWEEN @first AND @last
-GROUP BY day, service, usage
+GROUP BY day, service_name, usage_name
 ```
+
+In `costs`, `service_name` is `service` and `usage_name` is `usage`. The query can't use those names: the table has columns called that, and `GROUP BY` wouldn't
+know which is meant ([ambiguous aliases](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax#ambiguous_aliases)).
 
 - **Credits.** `cost` is before credits, and the free tier (`FREE_TIER`) and usage discounts (`SUSTAINED_USAGE_DISCOUNT`, `COMMITTED_USAGE_DISCOUNT` and others) are credits. Without
   them, spend looks too high. The query counts all but `PROMOTION`: a promotional credit pays the bill for a while and then runs out. If they want what leaves their
@@ -63,7 +66,7 @@ GROUP BY day, service, usage
 - **Days.** [Google's billing reports](https://docs.cloud.google.com/billing/docs/how-to/reports) use Pacific time, and BigQuery's `DATE` uses UTC when no zone is named
   ([functions](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/timestamp_functions)). Name the zone, or no day will match their page.
 - **Late data.** Costs usually arrive within a day, and sometimes later. Set `settled` to three days back. Then check that the newest day in the answer is `settled` or
-  later. If it isn't, fail with a clear reason: a day that hasn't arrived looks like a drop.
+  later. If it isn't, the report compares nothing and says so in `gaps`: a day that hasn't arrived would look like a drop.
 - **What the query costs.** BigQuery charges for the bytes it reads. Set `maximumBytesBilled`, and a larger query is refused without a charge
   ([costs](https://docs.cloud.google.com/bigquery/docs/best-practices-costs)).
 
@@ -104,11 +107,11 @@ and support ([what is in it](https://learn.microsoft.com/en-us/azure/cost-manage
 
 **4. Waste.** `GET https://management.azure.com/subscriptions/ID/providers/Microsoft.Advisor/recommendations?api-version=2023-01-01&$filter=Category eq 'Cost'`
 ([reference](https://learn.microsoft.com/en-us/rest/api/advisor/recommendations/list)). Use `resourceMetadata.resourceId`, `impactedField`, `impactedValue` and `shortDescription`. Amounts are in
-`extendedProperties`, under names that are not confirmed. For resizing they are at list prices ([how](https://learn.microsoft.com/en-us/azure/advisor/advisor-how-to-calculate-total-cost-savings)), so say so in `basis`.
+`extendedProperties`, under names that are not confirmed. Read every page: the answer has a `nextLink` while there are more. For resizing they are at list prices ([how](https://learn.microsoft.com/en-us/azure/advisor/advisor-how-to-calculate-total-cost-savings)), so say so in `basis`.
 
 **5. What changed.** `GET https://management.azure.com/subscriptions/ID/providers/Microsoft.Insights/eventtypes/management/values?api-version=2015-04-01` with a `$filter` on
 `eventTimestamp` ([reference](https://learn.microsoft.com/en-us/rest/api/monitor/activity-logs/list?view=rest-monitor-2015-04-01)). It needs `Microsoft.Insights/eventtypes/values/read`, which belongs in the
-custom role: Monitoring Reader reads everything.
+custom role: Monitoring Reader reads everything. This answer has a `nextLink` too: read every page.
 
 ## The steps for both
 
@@ -127,6 +130,7 @@ custom role: Monitoring Reader reads everything.
    "AWS" in `prompts/agent.py`, `guidance.md`, `web/src/agent` and `evals/`.
 6. Give each finding as its `arn` the cloud's own full name for the resource, with the project or subscription in it. Its `tags` decide with
    `NEVER_TAGGED`. Both clouds have labels or tags. If you don't read them, empty `NEVER_TAGGED`, or everything is left out.
+   `TAKES_OTHERS` there names AWS's kinds: write in this cloud's, for whatever holds others with labels or tags of their own.
 7. Write `tags_now` for the new cloud. `refusal` (`tools/approved_saving.py`) calls it just before an approved saving is sent.
 
 ## Test without an account

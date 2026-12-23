@@ -67,11 +67,13 @@ def _activity(events: list[Event]) -> tuple[Activity, ...]:
 
 
 def can_compare(account: Account, day: date | None = None) -> bool:
-    """Whether there is enough history to say what is usual."""
+    """Whether there is enough history to say what is usual, and `day` itself has costs. A day without a single
+    one hasn't arrived yet: every service would seem to have stopped."""
 
     day = day or account.settled
     first = day - timedelta(days=HISTORY_DAYS + PERIOD_DAYS - 1)
-    return day <= account.settled and bool(account.costs) and min(cost.day for cost in account.costs) <= first
+    days = {cost.day for cost in account.costs}
+    return day in days and min(days) <= first and day <= account.settled
 
 
 def usual_month(account: Account) -> Decimal:

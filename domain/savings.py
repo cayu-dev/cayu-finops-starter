@@ -22,6 +22,12 @@ KINDS = {
     "ECSService": "ECS service",
     "RDSDBInstance": "RDS database",
     "NatGateway": "NAT gateway",
+    "DynamoDBTable": "DynamoDB table",
+    "ElastiCacheCluster": "ElastiCache cache",
+    "MemoryDBCluster": "MemoryDB cluster",
+    "DocumentDBCluster": "DocumentDB cluster",
+    "WorkSpaces": "WorkSpaces desktop",
+    "SageMakerEndpoint": "SageMaker endpoint",
 }
 LEFTOVER, IDLE, OVERSIZED, COMMITMENT = "leftover", "idle", "oversized", "commitment"
 

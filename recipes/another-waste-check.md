@@ -77,7 +77,7 @@ overnight. The example adds stopped servers, whose disks are still paid for.
    `paid_rates`, not from a price list. It returns `None` when the bill has no such line, and the saving then says "not
    priced". The `id` must be the same every day, or people are asked again, and hold the ARN, because two regions may
    use one name. `resources` is what `domain/never_suggest.py` goes by: list everything the action touches, the one it is about
-   first. One that is protected, or whose tags are `None`, keeps the whole saving out.
+   first. One that is protected, or whose tags are `None`, keeps the whole saving out. So does a kind in `TAKES_OTHERS` there, until you read what it takes with it.
 
    ```python
    def _stopped(account: Account) -> list[Saving]:

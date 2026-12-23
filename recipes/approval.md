@@ -11,7 +11,7 @@ action, to let some through without asking, or to take approvals out.
 
 ## Send approved savings somewhere else
 
-Everything about the place is in `tools/approved_saving.py`: `destination`, `problem`, `arguments`, `TOOL` and `SHOWN`. Write
+Everything about the place is in `tools/approved_saving.py`: `declare_connection`, `destination`, `problem`, `arguments`, `TOOL` and `SHOWN`. Write
 those for the new place, and the rest follows. Keep `refusal`, and let the new tool call it first, as the old one does: a rule or a tag may be newer than the
 question. Then change the words on the page, in the last rule of `prompts/agent.py` and in the README. Step 7 of
 `recipes/slack.md` is a full example.
@@ -75,8 +75,8 @@ For someone who only wants to be told. Savings are then shown and nothing is eve
    `aws/collect.py`, `saving_from` in `domain/savings.py`, `low`, `high` and `resources` in `_saving` (`domain/report.py`), and their tests.
 2. In `operations/daily.py`, delete `_was_never_asked` and everything after it, `ANSWERED_OR_WAITING`, and from `run_daily` everything about
    the destination, proposals and what is taken back. In `operations/reports.py`, delete `_answer`, `standing`, `OPEN` and the lines that call it.
-3. In `agents/registration.py`, drop `proposal_tools`. In `tools/registration.py`, let `external_effect_tool_names` return `()`.
-4. Take `FINOPS_GITHUB_REPOSITORY` and `GITHUB_TOKEN` out of `configuration/finops.py` and `.env.example`, and the GitHub part out of the README.
+3. In `agents/registration.py`, drop `proposal_tools` and `declare_connection`. In `tools/registration.py`, let `external_effect_tool_names` return `()`.
+4. Take `FINOPS_GITHUB_REPOSITORY` and `GITHUB_TOKEN` out of `configuration/finops.py` and `.env.example`, and the GitHub parts out of the README.
 5. On the page, delete `proposal`, `destination`, `destination_problem`, `answers` and what uses them. In `prompts/agent.py`, change the last rule.
 6. In `tests/conftest.py`, delete `github`, `shown` and `decide`. In `tests/test_costs_page.py`, drop the lines about proposals and the test of an older
    report: only the page reads its shape now, and `web/e2e/costs.spec.ts` tests that. In `tests/test_budget.py`, keep what is about the budget and drop what counts questions.
@@ -84,6 +84,7 @@ For someone who only wants to be told. Savings are then shown and nothing is eve
 ## Test without an account
 
 `tests/test_approvals.py` has it all, and `tests/conftest.py` the helpers: the `github` fixture, `decide` to answer a question, and `shown` for what the person sees.
+`test_the_review_leaves_nothing_out` checks every tool that is proposed, also a new one: the person has to see all its arguments but `saving`.
 Test that nothing happens before the approval, that running twice does it once, that a decline is kept, and that made-up
 data proposes nothing. For issues let through, test that the other kinds still wait.
 

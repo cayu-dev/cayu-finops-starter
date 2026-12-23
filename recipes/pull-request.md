@@ -129,6 +129,8 @@ saving that has no known place in the code still becomes an issue.
    - `"open_savings_pull_request": ("repository", "base", "path", "block", "attribute", "old", "new", "title", "body")` in `shown`
      (`policies/review.py`), so that the person sees the change.
 
+   Then add `"contents:write"` and `"pull_requests:write"` to the scopes in `declare_connection` (`tools/approved_saving.py`), and to its test.
+
 5. In `_propose` (`operations/daily.py`), choose the tool. Keep the session's name as it is: one question for each saving.
 
    ```python
@@ -144,7 +146,7 @@ saving that has no known place in the code still becomes an issue.
 6. In `web/src/agent/costs.tsx`, "Open the issue" and the words around it now also mean a pull request. Build the page.
 7. The rule sentence in `prompts/agent.py` says that an approval opens an issue. Add the pull request.
 
-A test in the project compares each question's arguments with what the person sees. An approval that fails, for
+`test_the_review_leaves_nothing_out` (`tests/test_approvals.py`) compares the arguments of every tool that is proposed with what the person sees, so also of this one. An approval that fails, for
 example because the file changed, says why on the page and is asked again by the next check.
 
 ## Test without an account
@@ -221,5 +223,12 @@ def test_when_it_no_longer_matches_nothing_is_written_and_the_page_says_so(githu
 ## Check with the real one
 
 Ask before the first one. The token or GitHub App needs `contents` and `pull_requests` write on that one repository, and
-`issues` write for the rest. Try a test repository. Read the diff, then see what runs on the pull request before anyone
+`issues` write for the rest. On Cayu Cloud, bind the connection again with all of it, because a new binding replaces the old one:
+
+```bash
+uv run cayu cloud connections bind github team-github --application YOUR_APPLICATION --repository example/infra \
+  --scope issues:write --scope contents:write --scope pull_requests:write --scope metadata:read
+```
+
+Try a test repository. Read the diff, then see what runs on the pull request before anyone
 merges it.

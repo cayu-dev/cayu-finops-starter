@@ -79,16 +79,19 @@ Copy `.env.example` to `.env`, switch on the lines you need, and add `--env-file
 2. **Docker** has to be running, for the sandbox. Cayu Cloud has its own.
 3. **A model,** if you want one. Set `CAYU_PROVIDER` and its key. Without one you still get the figures and possible causes.
 4. **GitHub.** Once the figures look right, set `FINOPS_GITHUB_REPOSITORY` and a `GITHUB_TOKEN` that can write issues there. Without them, suggestions are only shown.
+   Cayu Cloud doesn't use the token: [connect GitHub there](#put-it-on-cayu-cloud).
 
 ## What it costs
 
 The model is called on days when something changed, and when you ask something. With `FINOPS_MONTHLY_BUDGET_USD` set, it stops at that amount until
-the next month: figures go on, explanations and new questions don't. AWS charges $0.01 for each page of
+the next month: figures go on, explanations and new questions don't. With a budget set, a model Cayu has no price for isn't called at all. AWS charges $0.01 for each page of
 Cost Explorer's answers. A check asks two questions, and a long bill has more pages.
 
 ## What it can and can't do
 
 It finds unattached disks, idle and oversized servers and databases, unused addresses, leftover snapshots and Savings Plans.
+Idle clusters and caches are only listed as left out: stopping one can affect others that weren't looked at. For the rest, a tag protects what it is on:
+the tags of a database's backups, of a service's tasks, or of the server a disk belongs to aren't read. Savings Plans appear once AWS has worked out advice for the account.
 A cause it names is possible, not proven. It can't change, stop or delete anything in AWS, and it can't open an issue nobody approved.
 
 ## Put it on Cayu Cloud
@@ -101,6 +104,20 @@ uv run cayu cloud deploy .
 
 It starts with the made-up company and a model from Cloud. Set the rest with `uv run cayu cloud env set NAME=VALUE --application cayu-finops-starter`,
 and keys from a file with `--secret --value-file PATH`.
+
+For issues, connect a GitHub App of yours that is installed on the repository and may read and write its issues. Put its private key in `data/`, which Git ignores.
+Then name the repository:
+
+<!-- new-user-test: skip needs a Cayu Cloud account and a GitHub App -->
+```bash
+uv run cayu cloud connections add github-app --name team-github \
+  --credential app_id=YOUR_APP_ID --credential private_key=@data/app.private-key.pem
+uv run cayu cloud connections bind github team-github --application cayu-finops-starter \
+  --repository example/infra --scope issues:write --scope metadata:read
+uv run cayu cloud env set FINOPS_GITHUB_REPOSITORY=example/infra --application cayu-finops-starter
+```
+
+If `bind` says that it waits for an admin, nothing is connected until they approve it.
 
 ## Checks
 

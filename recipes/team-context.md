@@ -35,6 +35,9 @@ Don't copy a list that someone else maintains into `guidance.md`. It will be wro
        return await GitHubClient(connections, read_only=True).text(f"/repos/{repository}/contents/{path}")
    ```
 
+   On Cayu Cloud, add `"contents:read"` to the scopes in `declare_connection` (`tools/approved_saving.py`) and to its test. Then bind the connection again,
+   as in the README, with `--scope contents:read` too and a `--repository` for each repository. A new binding replaces the old one.
+
 2. Match names in code where you can. If the file says who owns `i-sample-web`, look it up in `domain/` and add it to the
    saving's evidence and the change's activity. That is right every time and costs nothing.
 3. What the model has to read goes into the `facts` of `_explain` (`operations/daily.py`), as one more key beside `changes`. There it is

@@ -19,7 +19,7 @@ from policies.tools import build_tool_exposure_policy, build_tool_policy
 from prompts.agent import system_prompt
 from tools.registration import build_agent_tools, external_effect_tool_names
 from tools.costs import ReadCostReport, RunAwsScript
-from tools.approved_saving import TOOL
+from tools.approved_saving import TOOL, declare_connection
 from configuration.finops import scripts_are_allowed
 
 
@@ -93,6 +93,7 @@ def register_agents(app: CayuApp, *, provider_override: ModelProvider | None = N
     tools = [*build_agent_tools(), current_time_tool(app), ReadCostReport(app)]
     if scripts_are_allowed():
         tools.append(RunAwsScript())
+    declare_connection(app)
     app.register_agent(
         agent,
         model_slot=_primary_model_slot(app, agent.model),

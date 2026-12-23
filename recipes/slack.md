@@ -70,7 +70,7 @@ Use this when people read Slack and won't open a page. Cayu has the Slack client
 
 
    def _quiet(report: dict[str, Any]) -> str:
-       return "Nothing unusual in what could be read." if report["compared"] else "There isn't enough history to say what is unusual."
+       return "Nothing unusual in what could be read." if report["compared"] else "There was nothing to compare, so what is unusual isn't known."
 
 
    def _change(change: dict[str, Any], teams: dict[str, str]) -> str:
@@ -86,7 +86,7 @@ Use this when people read Slack and won't open a page. Cayu has the Slack client
    ```
 
 3. New file `integrations/slack.py`. `post_once` looks for the message before it posts, so a check that
-   runs again doesn't post twice.
+   runs again doesn't post twice. If it has found more by then, `update=True` puts that into the message that is there. Slack notifies nobody of an edit.
 
    ```python
    """Slack, through Cayu's connector: the one message a report posts."""
@@ -133,11 +133,13 @@ Use this when people read Slack and won't open a page. Cayu has the Slack client
        """Post what earlier checks couldn't, then this day's report, each once. What doesn't get through stays
        in the report as it would have been posted, however often that happens, with the reason."""
 
-       messages = list(unsent)
+       key = f"{report['account']}/{report['day']}"
+       messages = unsent
        # A quiet day is only quiet when everything could be read and compared.
        if not report["sample"] and (report["changes"] or report["gaps"] or not report["compared"]):
            text = slack_text(report, PAGE_URL, MAX_SINGLE_MESSAGE_CHARACTERS, TEAMS)
-           messages.append({"text": text, "key": f"{report['account']}/{report['day']}", "day": report["day"]})
+           # It takes the place of what an earlier check of the same day couldn't post.
+           messages = [*(message for message in unsent if message["key"] != key), {"text": text, "key": key, "day": report["day"]}]
        problems = [(message, await post(**message)) for message in messages]
        report["slack_unsent"] = [message for message, problem in problems if problem]
        report["slack_problem"] = next((problem for _, problem in problems if problem), None)
@@ -153,7 +155,7 @@ Use this when people read Slack and won't open a page. Cayu has the Slack client
        # The message can't be older than the day it is about, so no more of the channel is read.
        since = datetime.fromisoformat(day).replace(tzinfo=UTC)
        try:
-           await post_once(slack, channel, text, key=f"finops/{key}", since=since, unfurl_links=False)
+           await post_once(slack, channel, text, key=f"finops/{key}", since=since, unfurl_links=False, update=True)
        except (SlackError, SlackLookupIncomplete, SlackPostUnknown, ConnectionCallError, LookupError, ValueError) as error:
            return str(error)
        return None
@@ -181,7 +183,8 @@ Use this when people read Slack and won't open a page. Cayu has the Slack client
 6. In `web/src/agent/costs.tsx`, add `slack_problem: z.string().nullish()` to the report's schema, and in
    `Summary` show it as `explanation.problem` is shown, with "Not posted to Slack: " before it. Build the page.
 
-7. **Approved savings in Slack instead of GitHub.** Only `tools/approved_saving.py` changes. Keep `saving_key` and `refusal`. Let `destination` return
+7. **Approved savings in Slack instead of GitHub.** Only `tools/approved_saving.py` changes. Keep `saving_key` and `refusal`. Let `declare_connection` do nothing,
+   as `declare_slack` does it, and drop its test. Let `destination` return
    `slack_channel()`, and `problem` say why Slack can't be reached (`await slack.call("auth.test")` asks it). Then a new tool, whose name replaces the old one:
 
    ```python
@@ -267,6 +270,21 @@ def test_a_day_is_posted_once(monkeypatch, report):
     assert report["slack_unsent"] == [] and report["slack_problem"] is None
     [post] = fake.posts
     assert report["changes"][0]["cost"] in post.text and not fake.unanswered
+
+
+def test_a_check_done_again_that_found_more_says_so_in_the_same_message(monkeypatch, report):
+    """Its worker may have died between posting and saving, and the second read may find something new."""
+
+    fake = FakeSlack()
+    channel = fake.add_channel("costs")
+    monkeypatch.setenv("FINOPS_SLACK_CHANNEL", channel.id)
+    monkeypatch.setattr(slack, "slack_client", fake.client)
+    more = report | {"changes": [*report["changes"], report["changes"][0] | {"title": "Found later"}]}
+    for again in (report, more, more):
+        asyncio.run(slack.post_report(again, []))
+        assert again["slack_unsent"] == []
+    [message] = channel.messages
+    assert "Found later" in message["text"] and not fake.unanswered
 
 
 def test_what_cannot_be_posted_is_kept_over_quiet_days_until_it_can(monkeypatch, report):

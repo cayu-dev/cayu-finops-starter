@@ -29,7 +29,7 @@ The names `daily` and `finops-daily` can stay. They are only names, and the page
 
 ## Test without an account
 
-The tests keep to a day and two weeks, whatever `domain/changes.py` says: set your two values in `the_templates_choices` (`tests/conftest.py`) too.
+The tests keep to a day and two weeks, whatever `domain/changes.py` says: set your two values in `choose` (`tests/conftest.py`) too.
 `tests/test_costs.py` already tests that a week finds a jump in the middle of it. Three others in that file then
 expect a day's figures and fail: steady growth, a service that stops, and what the changes come to. Give them a week's. Add one
 more: a week in which every day is as usual reports nothing.

@@ -23,6 +23,9 @@ one issue, so say that in the README.
 4. `github_client()` is `None` when GitHub isn't connected. Catch `GitHubError` and `ConnectionCallError`, as `problem` in that file does, and keep the reason in the
    report. A failed post must not lose the report.
 
+5. On Cayu Cloud this goes through the README's connection, and needs nothing more in the same repository. For another one, bind it again and name both: each
+   with its own `--repository`, and the same scopes. A new binding replaces the old one.
+
 **Test:** the `github` fixture in `tests/conftest.py`. Run it twice and look at `issues` and the issue's comments: one of each.
 
 **With the real one:** look at the figures on the page first, with these lines not yet added. Then ask before the first post. Use a test repository, and run a check twice.

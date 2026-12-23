@@ -12,7 +12,7 @@ from domain.account import parse_account
 from domain.changes import daily_totals, find_changes, usual_month
 from domain.money import HOURS_PER_MONTH, HOURS_PER_TERM_YEAR, money, per_month
 from domain.report import build_report
-from domain.savings import COMMITMENT, IDLE, LEFTOVER, OVERSIZED, find_left_out, find_savings, saving_from
+from domain.savings import COMMITMENT, IDLE, KINDS, LEFTOVER, OVERSIZED, find_left_out, find_savings, saving_from
 from sample.account import SETTLED, sample_account
 
 ACCOUNT = parse_account(sample_account())
@@ -78,6 +78,15 @@ def test_a_week_finds_a_jump_that_was_over_before_its_last_day(monkeypatch):
 
 def test_a_day_that_has_not_settled_has_no_changes():
     assert find_changes(ACCOUNT, SETTLED + timedelta(days=1)) == []
+
+
+def test_a_last_day_without_any_costs_is_missing_and_not_a_drop():
+    late = replace(ACCOUNT, costs=tuple(c for c in ACCOUNT.costs if c.day != SETTLED))
+    report = build_report(late)
+    assert report["changes"] == [] and not report["compared"] and report["month"] is None
+    assert report["gaps"] == [f"costs of {SETTLED}: there are none yet, so nothing was compared"]
+    # Costs that couldn't be read at all have a gap of their own.
+    assert build_report(replace(ACCOUNT, costs=(), gaps=("costs: AccessDenied",)))["gaps"] == ["costs: AccessDenied"]
 
 
 def test_a_change_made_of_many_small_charges_still_names_them():
@@ -178,6 +187,24 @@ def test_a_rule_covers_everything_an_action_touches():
     assert all("delete" not in s.title.lower() for s in find_savings(ACCOUNT) if s.kind == IDLE and s.resources[0].what == "EC2Instance")
     group = replace(saving.resources[0], what="AutoScalingGroup")
     assert "group" in never_suggest.why_never(replace(saving, resources=(group,)))
+
+
+@pytest.mark.parametrize("what", never_suggest.TAKES_OTHERS)
+def test_an_idle_resource_that_takes_others_along_is_left_out(what):
+    """An untagged cluster may hold a database tagged `keep=yes`, and nobody looked."""
+
+    idle = _tagged({})
+    account = replace(ACCOUNT, idle=(replace(idle, resource=replace(idle.resource, what=what)),), oversized=())
+    assert IDLE not in {s.kind for s in find_savings(account)}
+    [why] = [why for saving, why in find_left_out(account) if saving.kind == IDLE]
+    assert why == never_suggest.TAKES_OTHERS[what]
+
+
+def test_every_other_idle_kind_is_suggested():
+    idle = _tagged({})
+    for what in {*KINDS} - {*never_suggest.TAKES_OTHERS}:
+        account = replace(ACCOUNT, idle=(replace(idle, resource=replace(idle.resource, what=what)),))
+        assert IDLE in {s.kind for s in find_savings(account)}
 
 
 def test_a_saving_read_back_from_a_report_is_the_same_to_the_rules():

@@ -207,7 +207,7 @@ function ReportView({ report }: { report: Report }) {
           </Details>
         ) : null}
       </AppPageSection>
-      <AppPageSection title="Cost of each day" description={`The last bar is ${date(report.day)}. Newer days are left out, because AWS is still adding to them.`}>
+      <AppPageSection title="Cost of each day" description={`The last bar is ${date(report.daily.at(-1)?.day ?? report.day)}. Newer days are left out, because AWS is still adding to them.`}>
         <DailyCost daily={report.daily} />
       </AppPageSection>
     </div>

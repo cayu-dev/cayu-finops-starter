@@ -1,14 +1,14 @@
 """Where an approved saving goes: today, a GitHub issue. It is the agent's one effect, and never changes AWS.
 
 To send approved savings somewhere else, change this file and the words on the page. The rest of the agent
-uses only `destination`, `problem`, `arguments`, `TOOL` and `SHOWN`. Whatever sends it, asks `refusal` first."""
+uses only `declare_connection`, `destination`, `problem`, `arguments`, `TOOL` and `SHOWN`. Whatever sends it, asks `refusal` first."""
 
 from __future__ import annotations
 
 import hashlib
 from typing import Any
 
-from cayu import Tool, ToolEffect, ToolResult, ToolSpec
+from cayu import CayuApp, Tool, ToolEffect, ToolResult, ToolSpec
 from cayu.connections import ConnectionCallError
 from cayu.connectors.github import (
     GitHubClient,
@@ -31,6 +31,17 @@ def saving_key(saving_id: str) -> str:
     """A short, safe name for a saving, the same every day."""
 
     return hashlib.sha256(saving_id.encode()).hexdigest()[:24]
+
+
+def declare_connection(app: CayuApp) -> None:
+    """Name the connection, so that Cayu Cloud can offer to bind it with what it needs."""
+
+    app.require_connection(
+        "github",
+        connectors=["github-app"],
+        scopes=["issues:write", "metadata:read"],
+        description="Open an issue for each saving a person approves.",
+    )
 
 
 def destination() -> str | None:

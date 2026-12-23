@@ -6,8 +6,8 @@ Use this for people who read neither Slack nor a page, such as finance.
 
 - To whom, and how often? A mail every day is soon ignored. `recipes/weekly.md` makes it one a week.
 - Do they want a mail when nothing changed? It also shows that the agent still runs. For a weekly mail, suggest yes.
-- What do they send mail with? Any SMTP server works. Ask for its host, port and user, and have them put the
-  password in `.env`.
+- What do they send mail with? An SMTP server that takes a user and a password works. Ask for its host, port and user, and have them put the
+  password in `.env`. Microsoft 365 is turning that off by default: read its current documentation first.
 - Is it all right that amounts and resource names leave in a mail?
 - Where does the agent run, and is that computer on at that hour? A check it missed runs when it is next on.
 - Do they want the page at all? If not, it can stay as a preview of the mail, or `web/`, `integrations/http/costs.py` and their tests can go.
@@ -18,7 +18,7 @@ Use this for people who read neither Slack nor a page, such as finance.
 1. In `configuration/finops.py`, add constants `MAIL_TO`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, and `MAIL_WHEN_QUIET = True`. Only the login comes
    from the environment: `FINOPS_SMTP_USER` and `FINOPS_SMTP_PASSWORD`, in `.env.example` too.
 2. New file `integrations/email.py` with `def send(subject: str, text: str) -> None`. Use Python's own `smtplib` and
-   `email.message.EmailMessage`, with TLS and a timeout. Pass `context=ssl.create_default_context()` to `SMTP_SSL` or `starttls`: without it, `smtplib` doesn't
+   `email.message.EmailMessage`, with TLS and a timeout. Pass `context=ssl.create_default_context()` to `SMTP_SSL` (port 465) or `starttls` (port 587, before the login): without it, `smtplib` doesn't
    check which server answers, and would hand it the login. Test that. `send_message` returns whom the server refused, and raises only when it refused everyone: raise when anyone
    was refused. Send plain text, never HTML you build by hand.
 3. New file `domain/mail.py`, the text. It says everything without a model too.
@@ -60,7 +60,7 @@ Use this for people who read neither Slack nor a page, such as finance.
        return f"{change['title']} cost {change['cost']}. Usually {change['usual']}. {cause}"
    ```
 
-4. In `operations/tasks.py`, replace the lines of `handle_daily` after `checked_on`. Import `asyncio`, `logging`, `task_steps` (from `cayu.tasks`),
+4. In `operations/tasks.py`, replace the lines of `handle_daily` after `checked_on`. Import `asyncio`, `hashlib`, `logging`, `task_steps` (from `cayu.tasks`),
    `latest`, `mail`, `send` and `MAIL_WHEN_QUIET`.
 
    ```python
@@ -79,7 +79,7 @@ Use this for people who read neither Slack nor a page, such as finance.
            subject, text = mail(report)
            if unsent:
                subject += ", and an earlier report"
-               text += f"\n\nAn earlier mail may not have reached you. It said:\n\n{unsent}"
+               text += f"\n\nAn earlier report may not have reached you in full. It said:\n\n{unsent}"
            unsent = None if await _mail(app, task, subject, text) else text
        # Kept until a mail gets through, for the next one to repeat.
        report["mail_unsent"] = unsent
@@ -87,14 +87,23 @@ Use this for people who read neither Slack nor a page, such as finance.
 
 
    async def _mail(app: CayuApp, task: Task, subject: str, text: str) -> bool:
-       """Send at most once for a task. After a crash in between, one mail missing is better than two."""
+       """Send at most once for a task, and say whether this text went out. After a crash in between, one mail
+       missing is better than two."""
+
+       # Not the text itself: a saved step has room for 256 KiB only, and a mail that went out would count as failed.
+       this = hashlib.sha256(text.encode()).hexdigest()
+
+       async def act(claim: object) -> str:
+           await asyncio.to_thread(send, subject, text)
+           return this
 
        try:
-           await task_steps(app.task_step_store, task).act_once("mail", lambda claim: asyncio.to_thread(send, subject, text))
+           sent = await task_steps(app.task_step_store, task).act_once("mail", act)
        except Exception as error:
            logging.getLogger(__name__).warning("The mail may not have been sent: %s", type(error).__name__)
            return False
-       return True
+       # A check done again, because its worker died after sending, may have found more than its mail said.
+       return sent == this
    ```
 
    Only a report can keep a mail. If AWS and the mail server fail in the same check, the page alone says that it failed.
@@ -112,7 +121,7 @@ The in-memory stores keep no steps. Give `an_app` (`tests/conftest.py`) the `ses
 `open_application_stores(None, sqlite_path=tmp_path / "cayu.db")`, from `cayu.storage`.
 
 Test that a scheduled check sends once, that one started by hand and the made-up company don't, that a failed read sends the
-failure and still fails, and that a mail that didn't go is repeated in the next that does, also when two fail and the days
+failure and still fails, that a check done again after its mail went out sends no second one and keeps what it found since, and that a mail that didn't go is repeated in the next that does, also when two fail and the days
 after are quiet.
 
 ## Check with the real one

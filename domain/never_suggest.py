@@ -23,6 +23,16 @@ NEVER_SUGGEST = {
 NEVER_TAGGED = {
     ("keep", "yes"): "Its team tagged it to be kept.",
 }
+# Stopping or deleting one of these can take others with it that have tags of their own. The check doesn't read
+# those, so it can't tell whether one is to be kept. Read them and list them in the saving's `resources` before you take a line out.
+TAKES_OTHERS = {
+    "AutoScalingGroup": "Which servers are in this group isn't read, so one of them may have to be left alone.",
+    "ElastiCacheCluster": "The tags of its nodes and backups aren't read, so one of them may have to be left alone.",
+    "MemoryDBCluster": "The tags of its snapshots aren't read, so one of them may have to be left alone.",
+    "DocumentDBCluster": "The tags of its instances and backups aren't read, so one of them may have to be left alone.",
+    "SageMakerEndpoint": "The tags of the inference components on it aren't read, so one of them may have to be left alone.",
+    "WorkSpaces": "It may have a standby in another region, and the tags of that one aren't read.",
+}
 
 
 def _names(resource: Resource) -> tuple[str, ...]:
@@ -42,8 +52,8 @@ def why_never(saving: Saving) -> str | None:
     for resource in saving.resources:
         if why := next((NEVER_SUGGEST[name] for name in _names(resource) if name in NEVER_SUGGEST), None):
             return why
-        if resource.what == "AutoScalingGroup":
-            return "Which servers are in this group isn't read, so one of them may have to be left alone."
+        if why := TAKES_OTHERS.get(resource.what):
+            return why
         if NEVER_TAGGED and resource.tags is None:
             return "Its tags couldn't be read, so it may be one that must be left alone."
         tags = {(name.lower(), value.lower()) for name, value in (resource.tags or {}).items()}

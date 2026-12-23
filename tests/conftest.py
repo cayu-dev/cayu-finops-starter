@@ -29,6 +29,10 @@ def nothing_configured(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def the_templates_choices(monkeypatch):
+    choose(monkeypatch)
+
+
+def choose(monkeypatch):
     """The tests' own values for what everyone is told to change, so that changing one breaks no test."""
 
     monkeypatch.setattr(tasks, "SCHEDULE", "0 7 * * *")

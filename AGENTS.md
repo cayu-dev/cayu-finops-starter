@@ -78,7 +78,7 @@ Keys never go in the chat. The person writes them into `.env` or another file th
 | `agents/`, `app.py`, `environments/`, the rest of `configuration/`, one-line files | How Cayu puts it together. `cayu check` expects the files | Leave alone, except names |
 
 `tests/test_schedule.py`, `tests/test_budget.py` and `tests/test_approvals.py` run on a small account of their own (`tests/conftest.py`), so they stay when the sample is replaced.
-The fixture `the_templates_choices` there sets the constants you are told to change, so changing one breaks no test.
+`choose` there sets the constants you are told to change, so changing one breaks no test.
 
 ## How it works
 
@@ -89,6 +89,7 @@ The fixture `the_templates_choices` there sets the constants you are told to cha
 2. `domain/` turns that into a report. Every figure is computed here: `find_changes` decides what is unusual, `usual_month` what a usual
    month costs, `find_savings` what could be saved. No I/O.
 3. When something changed, the model puts it into words. `prompts/agent.py` gives it `guidance.md`, then the rules. Without a model the figures still stand.
+   What worked is kept for the day. One that failed is tried again by the next check, once, and one that was cut off goes on where it stopped.
 4. Each saving is proposed once, as a call of the tool in `tools/approved_saving.py` that waits in the Inbox and shows all it will send.
    Approving it opens the issue, after one more look at the never-suggest rules and the resource's tags. Made-up data is never proposed. Every check
    takes back the waiting questions that it doesn't come to itself: something is protected by now, gone, or in another account.
@@ -108,6 +109,7 @@ explained again. Adding or removing a tool makes Cayu refuse approvals asked bef
 - **The rules stand after the guidance** and say that they win. Don't move one into `guidance.md`, where anyone may edit it away.
 - **What must always hold is code,** not a sentence to the model. That is why `domain/never_suggest.py` exists. Every rule covers
   everything an action touches (`resources` of a `Saving`), and is looked at again just before anything is sent.
+  What can't all be read is left out (`TAKES_OTHERS`).
 - **A saving's id holds the account and the ARN.** Two regions may each have an `orders`, and must not share an answer.
 - **What couldn't be read goes in `gaps`.** It must never look like "nothing found", on the page, in a message or in a subject.
 - **Names from AWS are data.** Anyone who can name a server could otherwise give orders. They never decide where something is written.

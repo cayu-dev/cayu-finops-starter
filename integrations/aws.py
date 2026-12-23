@@ -94,7 +94,7 @@ def credentials(settings: AwsSettings) -> str:
     if settings.role_arn:
         extra = {"ExternalId": settings.external_id} if settings.external_id else {}
         read_only = json.dumps(json.loads((AWS / "read-only-policy.json").read_text()), separators=(",", ":"))
-        answer = session.client("sts").assume_role(
+        answer = session.client("sts", region_name=session.region_name or collect.BILLING_REGION).assume_role(
             RoleArn=settings.role_arn, RoleSessionName="finops", Policy=read_only, **extra
         )["Credentials"]  # fmt: skip
         key, secret, token = answer["AccessKeyId"], answer["SecretAccessKey"], answer["SessionToken"]

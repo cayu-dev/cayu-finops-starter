@@ -15,10 +15,12 @@ from fastapi.testclient import TestClient
 from domain import never_suggest
 from operations.daily import run_daily
 from operations.reports import standing
+from policies.review import shown as reviewed
 from sample.account import sample_account
 from tests.conftest import REPOSITORY, an_account, an_app, closing, decide, shown
 from tests.test_web_app import _signed_in
 from tools import approved_saving
+from tools.registration import external_effect_tool_names
 
 
 def test_nothing_is_filed_until_approved_and_an_answer_is_never_asked_for_again(github):
@@ -311,4 +313,17 @@ def test_without_a_place_for_them_nothing_is_proposed():
 
 
 def test_the_review_leaves_nothing_out():
-    assert {*approved_saving.TOOL.spec.input_schema["properties"]} - {*approved_saving.SHOWN} == {"saving"}
+    """For every tool only code proposes, so also for one you add."""
+
+    app, _ = an_app()
+    proposed = {tool.name: tool for tool in app.describe().agents[0].tools if getattr(tool, "offered_to_model", True) is False}
+    arguments = reviewed()
+    assert {*proposed} == {*arguments} == {*external_effect_tool_names()}
+    for name, tool in proposed.items():
+        assert {*tool.input_schema["properties"]} - {*arguments[name]} == {"saving"}, name
+
+
+def test_cloud_is_told_which_connection_the_issue_needs():
+    app, _ = an_app()
+    [slot] = app.connection_slots()
+    assert (slot.name, slot.connectors, {*slot.scopes}) == ("github", ("github-app",), {"issues:write", "metadata:read"})

@@ -1,6 +1,6 @@
 [project]
 name = "cayu-finops-starter"
-version = "0.1.0"
+version = "0.1.1"
 description = "An agent that watches your AWS costs, explains what changed and suggests savings for you to approve."
 license = "Apache-2.0"
 requires-python = ">=3.11"

@@ -13,14 +13,19 @@ from configuration.settings import (
 from tools import approved_saving
 
 
+def shown() -> dict[str, tuple[str, ...]]:
+    """For each tool that waits for a person, the arguments they see."""
+
+    return {approved_saving.TOOL.spec.name: approved_saving.SHOWN}
+
+
 def build_review_policy() -> HumanReviewPolicy:
     """Cayu Cloud gives the key that ties an approval to what was shown. Elsewhere the project
     keeps one of its own in `data/`, which the web page and the worker share."""
 
-    shown = {approved_saving.TOOL.spec.name: approved_saving.SHOWN}
     if configured_public_authority_alias_codec() is not None:
-        return ToolArgumentReview(shown)
-    return ToolArgumentReview(shown, binding_key=_local_key())
+        return ToolArgumentReview(shown())
+    return ToolArgumentReview(shown(), binding_key=_local_key())
 
 
 def _local_key() -> bytes:

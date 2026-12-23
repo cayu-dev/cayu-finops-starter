@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
-from cayu import CayuApp, Message, RunRequest
+from cayu import CayuApp, Message, ResumeRequest, RunOutcome, RunRequest
 from cayu.approvals import ToolCallProposalOutcome, ToolCallProposalStatus
 from cayu.events import EventType
-from cayu.sessions import RunOnceSessionNotFinished, SessionQuery, SessionStatus, SessionStatusConflict, run_once
+from cayu.sessions import (
+    RunOnceSessionNotFinished,
+    SessionExecutionInProgress,
+    SessionQuery,
+    SessionStatus,
+    SessionStatusConflict,
+    run_once,
+)
 from cayu.tools import ToolCapabilityCeiling
 
 from agents.agent import AGENT
@@ -19,6 +27,7 @@ from operations.reports import standing
 from tools import approved_saving
 from tools.approved_saving import saving_key
 
+logger = logging.getLogger(__name__)
 # A script, and the tool that reads the rest of a long output.
 SCRIPTS = ("run_aws_script", "read_file")
 ANSWERED_OR_WAITING = (
@@ -36,7 +45,7 @@ Explain these cost changes. Your answer is shown as plain text: write sentences,
 
 
 async def run_daily(app: CayuApp, data: dict[str, Any]) -> dict[str, Any]:
-    """One day's report from what was read. Running it again for the same day repeats nothing."""
+    """One day's report from what was read. Running it again for the same day repeats nothing that worked."""
 
     report = build_report(parse_account(data))
     # Only a reader of a real account says `real`, so data that says nothing counts as made up. Nothing
@@ -69,22 +78,54 @@ async def _explain(app: CayuApp, report: dict[str, Any], data: dict[str, Any]) -
     request = RunRequest(
         agent_name=AGENT.name,
         # Named after what the model is told: the same is explained once, other facts or guidance again. The
-        # prompt is the one this agent started with, not what `guidance.md` says by now.
+        # prompt is the one this agent started with, not what `guidance.md` says by now. `_answer` adds a number for a new try.
         session_id=f"daily-{report['day']}-{saving_key(report['account'] + EXPLAIN + facts + app.get_agent(AGENT.name).spec.system_prompt)}",
         messages=[Message.text("user", f"{EXPLAIN}\n\n{facts}")],
         # Nobody is there to answer a question, so it is offered nothing that waits for one.
         tool_capability_ceiling=ToolCapabilityCeiling(tool_names=SCRIPTS if scripts_are_allowed() else ()),
     )
     try:
-        outcome = await run_once(app, request)
-    except RunOnceSessionNotFinished:
-        return {"text": None, "problem": "The explanation was interrupted."}
+        outcome = await _answer(app, request)
+    except (RunOnceSessionNotFinished, SessionExecutionInProgress):
+        return {"text": None, "problem": "The explanation was interrupted. The next check of this day goes on with it."}
     if not outcome.ok:
         # A reached budget says so in its own event.
         limits = [event.payload.get("message") for event in outcome.events if event.type == EventType.SESSION_LIMIT_REACHED]
         reason = outcome.error or (limits[-1] if limits else None) or outcome.status.value
         return {"text": None, "problem": f"No explanation: {reason}"}
     return {"text": outcome.final_text, "problem": None}
+
+
+async def _answer(app: CayuApp, request: RunRequest) -> RunOutcome:
+    """The answer an earlier check got, if one did. Otherwise one new try and no more, so a model that keeps
+    failing is asked once a check. A try that was cut off goes on where it stopped, with what it has paid for."""
+
+    first, attempt, cut_off = request.session_id, 1, None
+    while await app.session_store.load(request.session_id) is not None:
+        try:
+            outcome = await run_once(app, request)
+            if outcome.ok:
+                return outcome
+            stopped = outcome.status is SessionStatus.INTERRUPTED
+        except RunOnceSessionNotFinished:
+            # Its worker died.
+            stopped = True
+        cut_off = request.session_id if stopped else None
+        attempt += 1
+        request = request.model_copy(update={"session_id": f"{first}-{attempt}"})
+    if cut_off:
+        go_on = ResumeRequest(
+            session_id=cut_off, tool_capability_ceiling=request.tool_capability_ceiling,
+            messages=[Message.text("user", f"You were stopped before you had answered. Go on, and give the whole answer. {EXPLAIN}")],
+        )  # fmt: skip
+        try:
+            return RunOutcome.from_events([event async for event in app.resume(go_on)], session_id=cut_off)
+        except SessionExecutionInProgress:
+            raise
+        except Exception as error:
+            # The agent has changed since, for example, and Cayu won't go on with another one.
+            logger.warning("A cut off explanation is started again: %s", type(error).__name__)
+    return await run_once(app, request)
 
 
 def _was_never_asked(outcome: ToolCallProposalOutcome) -> bool:

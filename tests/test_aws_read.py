@@ -11,9 +11,12 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import boto3
 import pytest
 
 from aws import collect
+from domain.never_suggest import TAKES_OTHERS
+from domain.savings import KINDS
 from integrations.aws import (
     AWS,
     GLOBAL,
@@ -109,6 +112,30 @@ def test_a_plan_is_advised_only_on_this_accounts_usage():
     assert len(collect.plans(Billing(), "mine")) == 1
 
 
+def test_every_page_of_plans_is_read():
+    class Billing:
+        def __init__(self, *pages):
+            self.pages = pages
+
+        def get_savings_plans_purchase_recommendation(self, **request):
+            at = int(request.get("NextPageToken", 0))
+            more = {"NextPageToken": str(at + 1)} if at + 1 < len(self.pages) else {}
+            return {"SavingsPlansPurchaseRecommendation": {"SavingsPlansPurchaseRecommendationDetails": self.pages[at]}, **more}
+
+    item = {"HourlyCommitmentToPurchase": "0.1", "EstimatedMonthlySavingsAmount": "9"}
+    assert len(collect.plans(Billing([{**item, "AccountId": "another"}], [{**item, "AccountId": "mine"}]), "mine")) == 1
+    assert collect.plans(Billing([]), "mine") == []
+
+
+def test_everything_aws_calls_idle_has_its_tags_looked_up_or_is_never_suggested():
+    """AWS's own list, from boto3. A new kind fails here until someone finds out what stopping it takes along."""
+
+    # With keys of its own, so that boto3 doesn't go looking for some.
+    client = boto3.client("compute-optimizer", region_name="us-east-1", aws_access_key_id="fake", aws_secret_access_key="fake")
+    kinds = client.meta.service_model.shape_for("IdleRecommendationResourceType").enum
+    assert {*kinds} == {*collect.TAGGED, *TAKES_OTHERS} == {*KINDS}
+
+
 def test_on_cayu_cloud_the_sandbox_uses_clouds_upstream_and_certificate(monkeypatch):
     monkeypatch.setenv("CAYU_CLOUD_APPLICATION_ID", "app")
     monkeypatch.setenv("CAYU_CLOUD_API_URL", "https://cloud.example")
@@ -163,6 +190,22 @@ def test_the_policy_only_reads():
     assert all(re.match(r"[\w-]+:(Get|List|Describe|Lookup)", action) for action in READ_ONLY["Statement"][0]["Action"])
 
 
+@pytest.mark.parametrize("own, asked", [("eu-west-1", "eu-west-1"), (None, collect.BILLING_REGION)])
+def test_the_role_is_asked_for_in_the_logins_own_region(monkeypatch, own, asked):
+    """A company may allow only that one. With none set, boto3 would ask the global address."""
+
+    class Session:
+        region_name = own
+
+        def client(self, name, region_name):
+            assert (name, region_name) == ("sts", asked)
+            keys = {"AccessKeyId": "a", "SecretAccessKey": "b", "SessionToken": "c"}
+            return SimpleNamespace(assume_role=lambda **request: {"Credentials": keys})
+
+    monkeypatch.setattr("boto3.Session", Session)
+    assert "session_token" in credentials(AwsSettings(regions=("us-east-1",), role_arn="role"))
+
+
 def test_a_role_session_can_only_read_whatever_the_role_allows(monkeypatch):
     asked = {}
 
@@ -171,7 +214,7 @@ def test_a_role_session_can_only_read_whatever_the_role_allows(monkeypatch):
             asked.update(request)
             return {"Credentials": {"AccessKeyId": "a", "SecretAccessKey": "b", "SessionToken": "c"}}
 
-    monkeypatch.setattr("boto3.Session", lambda: type("Session", (), {"client": lambda self, name: Sts()})())
+    monkeypatch.setattr("boto3.Session", lambda: SimpleNamespace(region_name=None, client=lambda name, region_name: Sts()))
     credentials(AwsSettings(regions=("us-east-1",), role_arn="role", external_id="example-id"))
     assert json.loads(asked["Policy"]) == READ_ONLY
     # AWS refuses a longer session policy.

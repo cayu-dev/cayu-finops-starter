@@ -39,8 +39,17 @@ def build_report(account: Account) -> dict[str, Any]:
         "savings": [_saving(saving) for saving in find_savings(account)],
         # Shown with the reason, so that a rule never looks like "nothing found".
         "left_out": [{"id": saving.id, "title": saving.title, "why": why} for saving, why in find_left_out(account)],
-        "gaps": list(account.gaps),
+        "gaps": _gaps(account),
     }
+
+
+def _gaps(account: Account) -> list[str]:
+    """What couldn't be read, and a last day that has no costs yet."""
+
+    gaps = list(account.gaps)
+    if account.costs and all(cost.day != account.settled for cost in account.costs):
+        gaps.append(f"costs of {account.settled}: there are none yet, so nothing was compared")
+    return gaps
 
 
 def _month(account: Account, changes: list[Change]) -> dict[str, str]:

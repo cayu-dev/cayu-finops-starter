@@ -160,10 +160,17 @@ def plans(billing, account):
     """AWS's latest recommendation for the most flexible plan with the shortest commitment."""
 
     # LINKED: an organization's main account would otherwise be advised on every member's usage.
-    answer = billing.get_savings_plans_purchase_recommendation(
-        AccountScope="LINKED", SavingsPlansType="COMPUTE_SP", TermInYears="ONE_YEAR", PaymentOption="NO_UPFRONT", LookbackPeriodInDays="THIRTY_DAYS"
-    )
-    details = answer.get("SavingsPlansPurchaseRecommendation", {}).get("SavingsPlansPurchaseRecommendationDetails", [])
+    request = {
+        "AccountScope": "LINKED", "SavingsPlansType": "COMPUTE_SP", "TermInYears": "ONE_YEAR",
+        "PaymentOption": "NO_UPFRONT", "LookbackPeriodInDays": "THIRTY_DAYS",
+    }  # fmt: skip
+    details = []
+    while True:
+        answer = billing.get_savings_plans_purchase_recommendation(**request)
+        details += answer.get("SavingsPlansPurchaseRecommendation", {}).get("SavingsPlansPurchaseRecommendationDetails", [])
+        if not answer.get("NextPageToken"):
+            break
+        request["NextPageToken"] = answer["NextPageToken"]
     return [
         {
             "type": "Compute", "term_years": 1, "payment": "No upfront", "lookback_days": 30,
@@ -192,10 +199,11 @@ class Optimizer:
         return call
 
 
-# What is looked up for its tags, as Compute Optimizer and as the tagging API call it.
+# What is looked up for its tags, as Compute Optimizer and as the tagging API call it. A kind that isn't here
+# is never suggested when it is idle: see `TAKES_OTHERS` in `domain/never_suggest.py`.
 TAGGED = {
     "EC2Instance": "ec2:instance", "EBSVolume": "ec2:volume", "NatGateway": "ec2:natgateway",
-    "RDSDBInstance": "rds:db", "ECSService": "ecs:service",
+    "RDSDBInstance": "rds:db", "ECSService": "ecs:service", "DynamoDBTable": "dynamodb:table",
 }  # fmt: skip
 
 

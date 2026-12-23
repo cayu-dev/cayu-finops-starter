@@ -27,6 +27,7 @@ COST = {"Keys": ["Amazon Virtual Private Cloud", "PublicIPv4:IdleAddress"], "Met
 ANSWERS = {
     "get_caller_identity": {"Account": "1"},
     "get_cost_and_usage": {"ResultsByTime": [{"TimePeriod": {"Start": "2026-03-12"}, "Groups": [COST]}]},
+    "get_savings_plans_purchase_recommendation": {"Metadata": {"GenerationTimestamp": "2026-03-13T00:00:00Z"}},
     "describe_addresses": {"Addresses": [{"AllocationId": "eipalloc-1", "Tags": [{"Key": "keep", "Value": "yes"}]}]},
     "lookup_events": {"Events": []},
 }
