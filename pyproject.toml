@@ -1,11 +1,11 @@
 [project]
 name = "cayu-finops-starter"
-version = "0.1.1"
+version = "0.1.2"
 description = "An agent that watches your AWS costs, explains what changed and suggests savings for you to approve."
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
-    "cayu[aws,egress,otel,postgres,server]==0.32.0",
+    "cayu[aws,egress,otel,postgres,server]==0.33.0",
     # Time zones for the schedule, on a machine or in an image that has none.
     "tzdata",
 ]

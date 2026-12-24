@@ -2,6 +2,16 @@
 
 Each version says what changed and how to bring it into a copy you have already made.
 
+## 0.1.2
+
+- The template uses Cayu 0.33.0. Its own code hasn't changed.
+- When you approve something, the whole text now stands in its place. A long one was split into pieces before.
+
+### In your copy
+
+1. Move to Cayu 0.33.0 as `AGENTS.md` says under "To follow a newer Cayu". What waits for your approval then still waits, and can be approved as before. If you had
+   an approval open meanwhile, open it again before you decide.
+
 ## 0.1.1
 
 - An explanation that failed, because of a wrong key, a spent budget or an outage, was kept as the answer for the whole day, and **Check now** couldn't change that.
